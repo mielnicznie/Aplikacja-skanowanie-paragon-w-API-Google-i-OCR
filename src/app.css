@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+  /* iOS powiększa pola z czcionką < 16px — wymuszamy 16px na telefonach */
+  @media (max-width: 640px) { input, select, textarea { font-size: 16px !important; } }
+}
+
+@layer components {
+  .card { @apply bg-white rounded-3xl shadow-sm border border-slate-200/70; }
+  .label { @apply block text-[11px] font-semibold text-slate-500 uppercase tracking-wide mb-1; }
+  .input { @apply w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-ios-blue/30 focus:border-ios-blue; }
+  .btn-primary { @apply rounded-2xl bg-ios-blue text-white font-semibold shadow-md shadow-blue-500/25 flex items-center justify-center gap-2.5 active:scale-[0.98] transition; }
+  .btn-soft { @apply rounded-2xl bg-slate-100 text-slate-800 font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition; }
+  .chip-btn { @apply inline-flex items-center px-3 py-1.5 rounded-xl bg-blue-50 text-ios-blue font-semibold text-xs active:scale-95 transition; }
+  .nav-btn { @apply flex flex-col items-center justify-center py-1.5 rounded-2xl text-ios-gray min-h-[48px] text-[10px] font-semibold gap-0.5; }
+  .nav-btn.active { @apply text-ios-blue; }
+  .mode-btn { @apply text-slate-500 transition; }
+  .mode-btn.active { @apply bg-white text-slate-900 shadow-sm; }
+  .kpi-label { @apply text-[11px] font-semibold uppercase tracking-wide text-slate-400; }
+  .kpi { @apply text-xl font-extrabold text-slate-900 mt-1 tabular-nums; }
+  .person-chip { @apply px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-200 bg-white text-slate-600 active:scale-95 transition; }
+  .person-chip.sm { @apply px-2.5 py-1 text-[11px]; }
+  .person-chip.on { @apply bg-emerald-600 border-emerald-600 text-white; }
+  .badge { @apply inline-flex items-center gap-1 text-[10px] font-semibold border px-2 py-0.5 rounded-full shrink-0; }
+  .badge i { @apply w-1.5 h-1.5 rounded-full inline-block; }
+  .sc-btn { @apply py-2.5 rounded-xl bg-white/10 text-white active:scale-95 transition; }
+}

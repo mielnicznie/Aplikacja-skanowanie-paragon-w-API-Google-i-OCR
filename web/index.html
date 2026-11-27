@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Paragony</title>
+  <meta name="description" content="Skaner paragonów z podziałem kosztów, PDF i synchronizacją z Google" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Paragony" />
+  <meta name="theme-color" content="#F2F2F7" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icons/favicon.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+
+<body class="bg-ios-bg text-slate-900 antialiased overflow-x-hidden">
+
+<div id="app-shell" class="w-full max-w-md mx-auto min-h-[100dvh] bg-ios-bg relative flex flex-col">
+
+  <!-- NAGŁÓWEK -->
+  <header class="sticky top-0 z-30 bg-ios-bg/90 backdrop-blur-xl border-b border-ios-sep/80 pt-[max(env(safe-area-inset-top),0.5rem)] px-4 pb-3">
+    <div class="flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-ios-gray leading-none mb-0.5">Paragony</p>
+        <h1 id="header-title" class="text-xl font-bold tracking-tight truncate">Skanuj paragon</h1>
+      </div>
+      <button id="sync-pill" type="button" onclick="App.onSyncPill()"
+        class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border shadow-sm bg-white border-slate-200 text-slate-700 active:scale-95 transition">
+        <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span id="sync-text">Tryb lokalny</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="toast-container" class="fixed top-[calc(max(env(safe-area-inset-top),0.5rem)+3.75rem)] left-1/2 -translate-x-1/2 z-[80] w-[calc(100%-2rem)] max-w-[26rem] flex flex-col gap-2 pointer-events-none"></div>
+
+  <main class="flex-1 px-4 pt-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] space-y-4">
+
+    <!-- ===================== SKANUJ ===================== -->
+    <section id="tab-scan" class="space-y-4">
+      <input id="input-camera" type="file" accept="image/*" capture="environment" class="hidden" onchange="App.onFile(event)" />
+      <input id="input-gallery" type="file" accept="image/*" class="hidden" onchange="App.onFile(event)" />
+
+      <div id="month-pdf-banner" class="hidden"></div>
+
+      <div id="scan-hero" class="card p-5 space-y-4">
+        <div class="flex items-start gap-3.5">
+          <div class="w-12 h-12 rounded-2xl bg-blue-50 text-ios-blue flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          </div>
+          <div>
+            <h2 class="text-base font-bold">Dodaj paragon</h2>
+            <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">Zrób zdjęcie — aplikacja wykryje krawędzie, wyprostuje skan i odczyta pozycje.</p>
+          </div>
+        </div>
+
+        <div>
+          <p class="label mb-1.5">Rozpoznawanie</p>
+          <div id="mode-switch" class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-2xl text-xs font-bold">
+            <button type="button" data-mode="ai" onclick="App.setMode('ai')" class="mode-btn py-2 rounded-xl">AI Gemini</button>
+            <button type="button" data-mode="ocr" onclick="App.setMode('ocr')" class="mode-btn py-2 rounded-xl">OCR offline</button>
+            <button type="button" data-mode="manual" onclick="App.setMode('manual')" class="mode-btn py-2 rounded-xl">Ręcznie</button>
+          </div>
+          <p id="mode-hint" class="text-[11px] text-slate-500 mt-1.5"></p>
+        </div>
+
+        <button type="button" onclick="document.getElementById('input-camera').click()" class="btn-primary w-full py-4 text-base">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z"/></svg>
+          <span>Zrób zdjęcie paragonu</span>
+        </button>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" onclick="document.getElementById('input-gallery').click()" class="btn-soft py-3">Z galerii</button>
+          <button type="button" onclick="App.manualWithoutPhoto()" class="btn-soft py-3">Bez zdjęcia</button>
+        </div>
+        <button type="button" onclick="App.loadDemo()" class="w-full text-xs font-semibold text-emerald-700 py-2">Wypróbuj na przykładowym zdjęciu (demo)</button>
+      </div>
+
+      <div id="scan-loading" class="hidden card p-6 text-center space-y-4">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-50 flex items-center justify-center">
+          <svg class="w-7 h-7 text-ios-blue animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
+        </div>
+        <div>
+          <h3 id="scan-loading-title" class="text-base font-bold">Przetwarzam…</h3>
+          <p id="scan-loading-sub" class="text-xs text-slate-500 mt-1"></p>
+        </div>
+        <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden"><div id="scan-progress" class="h-full bg-ios-blue rounded-full transition-all" style="width:0%"></div></div>
+      </div>
+
+      <!-- EDYTOR PARAGONU -->
+      <div id="editor" class="hidden space-y-4">
+        <div id="editor-banner" class="hidden bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-amber-800">Edytujesz zapisany paragon</span>
+          <button type="button" onclick="App.discardEditor()" class="text-xs font-bold text-amber-900 underline">Anuluj</button>
+        </div>
+
+        <div class="card p-4 space-y-3">
+          <div class="flex gap-3.5">
+            <button type="button" onclick="App.zoomEditorImage()" class="relative w-20 h-28 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0">
+              <img id="editor-img" src="" alt="" class="w-full h-full object-cover object-top" />
+              <span id="editor-noimg" class="hidden absolute inset-0 flex items-center justify-center text-[10px] text-slate-400 font-semibold">Bez zdjęcia</span>
+            </button>
+            <div class="flex-1 min-w-0 space-y-2">
+              <div>
+                <label class="label">Sklep</label>
+                <input id="ed-store" type="text" placeholder="np. Biedronka" class="input font-semibold" oninput="App.edMeta('store', this.value)" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div><label class="label">Data</label><input id="ed-date" type="date" class="input text-xs" onchange="App.edMeta('date', this.value)" /></div>
+                <div><label class="label">Kategoria</label><select id="ed-maincat" class="input text-xs" onchange="App.edMeta('mainCategory', this.value)"></select></div>
+              </div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="label">Zapłacił(a)</label><select id="ed-payer" class="input text-xs" onchange="App.edMeta('payerId', this.value)"></select></div>
+            <div><label class="label">Notatka</label><input id="ed-note" type="text" placeholder="opcjonalnie" class="input text-xs" oninput="App.edMeta('note', this.value)" /></div>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-100 gap-2">
+            <span id="ed-source" class="text-[11px] text-slate-400 font-medium truncate"></span>
+            <div class="flex gap-1.5 shrink-0">
+              <button id="btn-recrop" type="button" onclick="App.recrop()" class="chip-btn">Kadr</button>
+              <button id="btn-reread" type="button" onclick="App.reread()" class="chip-btn">Odczytaj ponownie</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="ed-check" class="hidden"></div>
+
+        <div class="card p-4 space-y-3">
+          <div>
+            <h3 class="text-sm font-bold">Podział całego paragonu</h3>
+            <p class="text-[11px] text-slate-500">Zaznacz osoby i zastosuj do wszystkich pozycji (po równo)</p>
+          </div>
+          <div id="ed-bulk-people" class="flex flex-wrap gap-1.5"></div>
+          <button type="button" onclick="App.applyBulk()" class="btn-soft w-full py-2.5 text-xs">Zastosuj do wszystkich pozycji</button>
+        </div>
+
+        <div class="card p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold">Pozycje</h3>
+            <span id="ed-count" class="text-[11px] text-slate-500"></span>
+          </div>
+          <div id="ed-items" class="space-y-3"></div>
+          <button type="button" onclick="App.addItem()" class="w-full py-3 rounded-2xl border-2 border-dashed border-slate-200 text-ios-blue font-semibold text-sm active:scale-[0.98] transition">+ Dodaj pozycję</button>
+        </div>
+
+        <div class="bg-slate-900 text-white rounded-3xl p-5 shadow-lg space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Podsumowanie</span>
+            <span id="sum-total" class="text-lg font-extrabold tabular-nums">0,00 zł</span>
+          </div>
+          <div id="sum-people" class="grid grid-cols-2 gap-2"></div>
+          <div class="bg-white/10 rounded-2xl px-3.5 py-2.5">
+            <p class="text-[10px] text-slate-400 uppercase font-semibold">Folder na Dysku Google</p>
+            <p id="sum-path" class="text-xs font-semibold text-blue-200 truncate"></p>
+          </div>
+          <button id="btn-save" type="button" onclick="App.saveReceipt()" class="w-full py-4 rounded-2xl bg-ios-green text-white font-bold text-base shadow-lg active:scale-[0.98] transition disabled:opacity-60">
+            <span id="btn-save-label">Zapisz paragon</span>
+          </button>
+          <button type="button" onclick="App.discardEditor()" class="w-full text-xs font-semibold text-slate-400">Odrzuć</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== HISTORIA ===================== -->
+    <section id="tab-history" class="hidden space-y-4">
+      <div class="card p-4 space-y-3">
+        <input id="h-search" type="search" placeholder="Szukaj sklepu lub produktu…" class="input bg-slate-100 border-transparent" oninput="App.renderHistory()" />
+        <div class="grid grid-cols-2 gap-2">
+          <select id="h-month" class="input text-xs bg-slate-100 border-transparent col-span-2" onchange="App.renderHistory()"></select>
+          <select id="h-cat" class="input text-xs bg-slate-100 border-transparent" onchange="App.renderHistory()"></select>
+          <select id="h-person" class="input text-xs bg-slate-100 border-transparent" onchange="App.renderHistory()"></select>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span id="h-count" class="text-xs font-medium text-slate-500"></span>
+          <div class="flex gap-1.5">
+            <button type="button" onclick="App.exportCsv()" class="chip-btn whitespace-nowrap">Excel (CSV)</button>
+            <button type="button" onclick="App.pdfFromHistory()" class="chip-btn">PDF</button>
+          </div>
+        </div>
+      </div>
+      <div id="h-list" class="space-y-3"></div>
+    </section>
+
+    <!-- ===================== RAPORTY ===================== -->
+    <section id="tab-reports" class="hidden space-y-4">
+      <div class="card p-4 flex items-center justify-between gap-3">
+        <div><p class="text-xs font-semibold text-slate-500">Okres</p><p class="text-sm font-bold">Podsumowanie</p></div>
+        <select id="r-month" class="input w-auto text-xs font-bold bg-slate-100 border-transparent" onchange="App.renderReports()"></select>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div class="card p-4"><p class="kpi-label">Łącznie</p><p id="k-total" class="kpi">0,00 zł</p><p id="k-count" class="text-[11px] text-slate-500 mt-0.5"></p></div>
+        <div class="bg-emerald-600 text-white rounded-3xl p-4 shadow-md"><p class="kpi-label text-emerald-100">Moje koszty</p><p id="k-my" class="kpi text-white">0,00 zł</p><p id="k-my-pct" class="text-[11px] text-emerald-100 mt-0.5"></p></div>
+      </div>
+
+      <div class="card p-5 space-y-3">
+        <div><h3 class="text-sm font-bold">Rozliczenia z osobami</h3><p class="text-[11px] text-slate-500">Kto komu ile jest winien (wg „Zapłacił(a)”)</p></div>
+        <div id="r-settle" class="space-y-2"></div>
+      </div>
+
+      <div class="card p-5 space-y-4">
+        <div><h3 class="text-sm font-bold">Wydatki według kategorii</h3><p class="text-[11px] text-slate-500"><span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span> moje · <span class="inline-block w-2 h-2 rounded-full bg-slate-300"></span> pozostałe</p></div>
+        <div id="r-cats" class="space-y-4"></div>
+      </div>
+
+      <div class="card p-5 space-y-3">
+        <div><h3 class="text-sm font-bold">PDF ze skanów</h3><p class="text-[11px] text-slate-500">Tylko wycinki zeskanowanych paragonów — w dowolnym dniu</p></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="label">Od</label><input id="pdf-from" type="date" class="input text-xs" /></div>
+          <div><label class="label">Do</label><input id="pdf-to" type="date" class="input text-xs" /></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="label">Układ</label>
+            <select id="pdf-layout" class="input text-xs"><option value="compact">Kilka na stronę</option><option value="single">Jeden na stronę</option></select></div>
+          <div><label class="label">Osoba</label><select id="pdf-person" class="input text-xs"></select></div>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="App.pdfPreset('this')" class="chip-btn">Ten miesiąc</button>
+          <button type="button" onclick="App.pdfPreset('prev')" class="chip-btn">Poprzedni miesiąc</button>
+          <button type="button" onclick="App.pdfPreset('all')" class="chip-btn">Wszystko</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button type="button" onclick="App.makePdf('local')" class="btn-primary py-3 text-sm">Utwórz PDF</button>
+          <button type="button" onclick="App.makePdf('drive')" class="btn-soft py-3 text-sm">Utwórz na Dysku</button>
+        </div>
+        <p class="text-[11px] text-slate-500">Na koniec każdego miesiąca PDF tworzy się sam na Dysku Google (gdy podłączysz skrypt Google).</p>
+      </div>
+    </section>
+
+    <!-- ===================== USTAWIENIA ===================== -->
+    <section id="tab-settings" class="hidden space-y-4">
+
+      <div class="card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <div><h2 class="text-sm font-bold">Synchronizacja z Google</h2><p id="s-sync-status" class="text-[11px] text-slate-500">Nie połączono — dane tylko w telefonie</p></div>
+        </div>
+        <div><label class="label">Adres skryptu (Web App URL)</label>
+          <input id="s-script-url" type="url" placeholder="https://script.google.com/macros/s/…/exec" class="input font-mono text-[11px]" onchange="App.saveSettingsFromUI()" /></div>
+        <div><label class="label">Klucz dostępu (SECRET ze skryptu)</label>
+          <input id="s-script-secret" type="password" autocomplete="off" placeholder="wklej klucz z logu skryptu" class="input font-mono text-[11px]" onchange="App.saveSettingsFromUI()" /></div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="App.testSync()" class="btn-primary py-2.5 text-sm">Testuj połączenie</button>
+          <button type="button" onclick="App.syncNow()" class="btn-soft py-2.5 text-sm">Wyślij zaległe</button>
+        </div>
+        <div id="s-sync-links" class="hidden flex-wrap gap-2"></div>
+        <label class="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <span class="text-xs font-semibold text-slate-700">Wysyłaj automatycznie po zapisaniu</span>
+          <input id="s-autosync" type="checkbox" class="w-5 h-5 accent-ios-blue" onchange="App.saveSettingsFromUI()" />
+        </label>
+        <div><label class="label">Układ folderów na Dysku</label>
+          <select id="s-scheme" class="input text-xs" onchange="App.saveSettingsFromUI()">
+            <option value="year/month">Paragony / 2026 / 11</option>
+            <option value="year/month/category">Paragony / 2026 / 11 / Kategoria</option>
+            <option value="category/year-month">Paragony / Kategoria / 2026-11</option>
+          </select></div>
+        <button type="button" onclick="App.restoreFromGoogle()" class="w-full text-xs font-semibold text-ios-blue py-1">Przywróć historię z Google (nowy telefon)</button>
+      </div>
+
+      <div class="card p-5 space-y-3">
+        <div><h2 class="text-sm font-bold">Rozpoznawanie paragonów</h2><p class="text-[11px] text-slate-500">AI jest najdokładniejsze; OCR działa bez internetu i bez klucza</p></div>
+        <div><label class="label">Klucz Gemini API (Google AI Studio)</label>
+          <div class="relative">
+            <input id="s-gemini-key" type="password" autocomplete="off" placeholder="AIza…" class="input font-mono text-[11px] pr-16" onchange="App.saveSettingsFromUI()" />
+            <button type="button" onclick="App.toggleKey()" id="btn-toggle-key" class="absolute right-2 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-slate-200/70 text-[11px] font-semibold">Pokaż</button>
+          </div></div>
+        <div><label class="label">Model</label>
+          <div class="flex gap-2">
+            <select id="s-gemini-model" class="input text-xs flex-1" onchange="App.saveSettingsFromUI()"></select>
+            <button type="button" onclick="App.loadModels()" class="chip-btn shrink-0">Pobierz listę</button>
+          </div></div>
+        <div><label class="label">Domyślny filtr skanu</label>
+          <select id="s-filter" class="input text-xs" onchange="App.saveSettingsFromUI()">
+            <option value="enhanced">Wybielony (kolor)</option><option value="gray">Szarość</option><option value="bw">Czarno-biały</option><option value="original">Oryginał</option>
+          </select></div>
+      </div>
+
+      <div class="card p-5 space-y-3">
+        <div><h2 class="text-sm font-bold">Osoby</h2><p class="text-[11px] text-slate-500">Z kim dzielisz wydatki</p></div>
+        <div id="s-people" class="space-y-2"></div>
+        <div class="flex gap-2">
+          <input id="s-new-person" type="text" placeholder="Imię, np. Ania" class="input flex-1" onkeydown="if(event.key==='Enter')App.addPerson()" />
+          <button type="button" onclick="App.addPerson()" class="px-4 rounded-xl bg-slate-900 text-white font-semibold text-sm">Dodaj</button>
+        </div>
+      </div>
+
+      <div class="card p-5 space-y-3">
+        <div><h2 class="text-sm font-bold">Kategorie</h2><p class="text-[11px] text-slate-500">Aplikacja uczy się z Twoich poprawek</p></div>
+        <div id="s-cats" class="flex flex-wrap gap-2"></div>
+        <div class="flex gap-2">
+          <input id="s-new-cat" type="text" placeholder="Nowa kategoria" class="input flex-1" onkeydown="if(event.key==='Enter')App.addCategory()" />
+          <button type="button" onclick="App.addCategory()" class="px-4 rounded-xl bg-slate-900 text-white font-semibold text-sm">Dodaj</button>
+        </div>
+      </div>
+
+      <div class="card p-5 space-y-3">
+        <h2 class="text-sm font-bold">Kopia zapasowa</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="App.exportBackup()" class="btn-soft py-2.5 text-xs">Eksportuj (JSON)</button>
+          <button type="button" onclick="document.getElementById('input-backup').click()" class="btn-soft py-2.5 text-xs">Importuj</button>
+        </div>
+        <input id="input-backup" type="file" accept="application/json,.json" class="hidden" onchange="App.importBackup(event)" />
+        <p id="s-storage" class="text-[11px] text-slate-500"></p>
+      </div>
+
+      <div class="card p-5 space-y-2">
+        <h2 class="text-sm font-bold">Instalacja na iPhonie</h2>
+        <ol class="text-xs text-slate-600 leading-relaxed list-decimal list-inside space-y-1">
+          <li>Otwórz tę stronę w <b>Safari</b>.</li>
+          <li>Stuknij <b>Udostępnij</b> (kwadrat ze strzałką).</li>
+          <li>Wybierz <b>„Do ekranu początkowego”</b> → <b>Dodaj</b>.</li>
+        </ol>
+        <p id="s-version" class="text-[11px] text-slate-400 pt-1"></p>
+      </div>
+
+      <div class="card p-5 space-y-3 border-red-100">
+        <h2 class="text-sm font-bold">Dane w telefonie</h2>
+        <p class="text-xs text-slate-500">Usuwa paragony i skany z tego urządzenia (pliki na Dysku Google zostają).</p>
+        <button type="button" onclick="App.clearLocal()" class="w-full py-3 rounded-2xl bg-red-50 text-ios-red font-semibold text-sm">Wyczyść dane lokalne</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- NAWIGACJA -->
+  <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-30 bg-white/90 backdrop-blur-xl border-t border-ios-sep pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-1.5 px-2">
+    <div class="grid grid-cols-4 gap-1">
+      <button type="button" data-tab="scan" onclick="App.tab('scan')" class="nav-btn">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 7.5V5.25A1.5 1.5 0 015.25 3.75H7.5m9 0h2.25a1.5 1.5 0 011.5 1.5V7.5m0 9v2.25a1.5 1.5 0 01-1.5 1.5H16.5m-9 0H5.25a1.5 1.5 0 01-1.5-1.5V16.5M7.5 12h9"/></svg>
+        <span>Skanuj</span></button>
+      <button type="button" data-tab="history" onclick="App.tab('history')" class="nav-btn">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>
+        <span>Historia</span></button>
+      <button type="button" data-tab="reports" onclick="App.tab('reports')" class="nav-btn">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/></svg>
+        <span>Raporty</span></button>
+      <button type="button" data-tab="settings" onclick="App.tab('settings')" class="nav-btn">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.343 3.94c.09-.542.56-.94 1.11-.94h1.093c.55 0 1.02.398 1.11.94l.149.894c.07.424.384.764.78.93.398.164.855.142 1.205-.108l.737-.527a1.125 1.125 0 011.45.12l.773.774c.39.389.44 1.002.12 1.45l-.527.737c-.25.35-.272.806-.107 1.204.165.397.505.71.93.78l.893.15c.543.09.94.559.94 1.109v1.094c0 .55-.397 1.02-.94 1.11l-.894.149c-.424.07-.764.383-.929.78-.165.398-.143.854.107 1.204l.527.738c.32.447.269 1.06-.12 1.45l-.774.773a1.125 1.125 0 01-1.449.12l-.738-.527c-.35-.25-.806-.272-1.203-.107-.398.165-.71.505-.781.929l-.149.894c-.09.542-.56.94-1.11.94h-1.094c-.55 0-1.019-.398-1.11-.94l-.148-.894c-.071-.424-.384-.764-.781-.93-.398-.164-.854-.142-1.204.108l-.738.527c-.447.32-1.06.269-1.45-.12l-.773-.774a1.125 1.125 0 01-.12-1.45l.527-.737c.25-.35.272-.806.108-1.204-.165-.397-.506-.71-.93-.78l-.894-.15c-.542-.09-.94-.56-.94-1.109v-1.094c0-.55.398-1.02.94-1.11l.894-.149c.424-.07.765-.383.93-.78.165-.398.143-.854-.108-1.204l-.526-.738a1.125 1.125 0 01.12-1.45l.773-.773a1.125 1.125 0 011.45-.12l.737.527c.35.25.807.272 1.204.107.397-.165.71-.505.78-.929l.15-.894z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <span>Ustawienia</span></button>
+    </div>
+  </nav>
+</div>
+
+<!-- ===================== SKANER (pełny ekran) ===================== -->
+<div id="scanner" class="hidden fixed inset-0 z-[60] bg-black flex flex-col select-none">
+  <div class="flex items-center justify-between px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-3 text-white">
+    <button type="button" onclick="ScanUI.cancel()" class="text-sm font-semibold text-slate-300">Anuluj</button>
+    <p id="sc-title" class="text-sm font-bold">Dopasuj krawędzie</p>
+    <span class="w-12"></span>
+  </div>
+  <div id="sc-stage" class="flex-1 relative overflow-hidden touch-none">
+    <canvas id="sc-canvas" class="absolute"></canvas>
+    <svg id="sc-svg" class="absolute inset-0 w-full h-full"></svg>
+    <canvas id="sc-loupe" class="hidden absolute w-[120px] h-[120px] rounded-full border-4 border-white shadow-2xl pointer-events-none"></canvas>
+    <img id="sc-result" class="hidden absolute inset-0 w-full h-full object-contain p-4" alt="" />
+    <div id="sc-busy" class="hidden absolute inset-0 bg-black/50 flex items-center justify-center text-white text-sm font-semibold">Prostuję skan…</div>
+  </div>
+  <div class="px-4 pt-3 pb-[max(env(safe-area-inset-bottom),1rem)] bg-black space-y-3">
+    <div id="sc-crop-tools" class="grid grid-cols-4 gap-2 text-xs font-semibold">
+      <button type="button" onclick="ScanUI.rotate()" class="sc-btn">Obróć</button>
+      <button type="button" onclick="ScanUI.auto()" class="sc-btn">Auto</button>
+      <button type="button" onclick="ScanUI.full()" class="sc-btn">Cały kadr</button>
+      <button type="button" onclick="ScanUI.next()" class="sc-btn bg-ios-blue text-white">Dalej</button>
+    </div>
+    <div id="sc-filter-tools" class="hidden space-y-3">
+      <div class="grid grid-cols-4 gap-2 text-[11px] font-semibold" id="sc-filters">
+        <button type="button" data-f="enhanced" onclick="ScanUI.filter('enhanced')" class="sc-btn">Wybielony</button>
+        <button type="button" data-f="gray" onclick="ScanUI.filter('gray')" class="sc-btn">Szarość</button>
+        <button type="button" data-f="bw" onclick="ScanUI.filter('bw')" class="sc-btn">Cz.-biały</button>
+        <button type="button" data-f="original" onclick="ScanUI.filter('original')" class="sc-btn">Oryginał</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-sm font-semibold">
+        <button type="button" onclick="ScanUI.back()" class="sc-btn py-3">← Kadr</button>
+        <button type="button" onclick="ScanUI.done()" class="sc-btn py-3 bg-ios-green text-white">Gotowe ✓</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SZCZEGÓŁY -->
+<div id="detail-modal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm flex items-end justify-center" onclick="if(event.target===this)App.closeDetail()">
+  <div class="w-full max-w-md bg-ios-bg rounded-t-3xl max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl">
+    <div class="bg-white px-5 py-4 border-b border-ios-sep flex items-center justify-between">
+      <div class="min-w-0"><h3 id="d-title" class="text-base font-bold truncate"></h3><p id="d-meta" class="text-xs text-slate-500"></p></div>
+      <button type="button" onclick="App.closeDetail()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+    </div>
+    <div id="d-body" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+    <div id="d-footer" class="bg-white p-4 border-t border-ios-sep pb-[max(env(safe-area-inset-bottom),1rem)] grid grid-cols-2 gap-2.5"></div>
+  </div>
+</div>
+
+<!-- POWIĘKSZENIE -->
+<div id="zoom-modal" class="hidden fixed inset-0 z-[70] bg-black/95 overflow-auto" onclick="App.closeZoom()">
+  <button type="button" class="fixed top-[max(env(safe-area-inset-top),1rem)] right-4 w-10 h-10 rounded-full bg-white/20 text-white font-bold text-lg z-10">✕</button>
+  <img id="zoom-img" src="" alt="" class="w-full h-auto min-h-full object-contain p-2" />
+</div>
+
+<!-- POTWIERDZENIE -->
+<div id="confirm-modal" class="hidden fixed inset-0 z-[75] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-6">
+  <div class="w-full max-w-xs bg-white rounded-3xl p-5 shadow-2xl text-center space-y-4">
+    <div class="space-y-1.5"><h3 id="cf-title" class="text-base font-bold"></h3><p id="cf-msg" class="text-xs text-slate-500 leading-relaxed"></p></div>
+    <div class="grid grid-cols-2 gap-2.5">
+      <button type="button" onclick="App.closeConfirm()" class="py-2.5 rounded-2xl bg-slate-100 text-slate-700 font-semibold text-sm">Anuluj</button>
+      <button id="cf-ok" type="button" class="py-2.5 rounded-2xl bg-ios-red text-white font-semibold text-sm">OK</button>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/jspdf.umd.min.js" defer></script>
+<script src="js/db.js" defer></script>
+<script src="js/scanner.js" defer></script>
+<script src="js/categorize.js" defer></script>
+<script src="js/ocr.js" defer></script>
+<script src="js/ai.js" defer></script>
+<script src="js/pdf.js" defer></script>
+<script src="js/sync.js" defer></script>
+<script src="js/scanui.js" defer></script>
+<script src="js/demo.js" defer></script>
+<script src="js/app.js" defer></script>
+</body>
+</html>

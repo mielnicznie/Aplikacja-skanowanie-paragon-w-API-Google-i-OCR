@@ -1,0 +1,4 @@
+node_modules/
+_archiwum/
+.claude/
+*.log
