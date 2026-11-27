@@ -37,50 +37,69 @@
       .map((m) => ({ id: m.name.replace(/^models\//, ''), label: m.displayName || m.name }));
   }
 
-  async function analyzeReceipt(jpegDataUrl, { apiKey, model, categories, people, today }) {
+  // „Myślenie” modelu to najdroższa część zapytania (liczona jak tokeny wyjściowe),
+  // a do przepisania paragonu nie jest potrzebne — wyłączamy je albo ustawiamy minimum.
+  function thinkingVariants(model) {
+    const m = String(model || '').toLowerCase();
+    if (/gemini-2\.5-pro/.test(m)) return [{ thinkingBudget: 128 }, null];
+    if (/gemini-2\.5/.test(m)) return [{ thinkingBudget: 0 }, null];
+    if (/gemini-2\.0|gemini-1\./.test(m)) return [null];
+    // Gemini 3.x oraz aliasy *-latest
+    return [{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, { thinkingBudget: 0 }, null];
+  }
+
+  async function analyzeReceipt(jpegDataUrl, { apiKey, model, categories, today }) {
     if (!apiKey) throw new Error('Brak klucza Gemini API — wpisz go w Ustawieniach albo użyj trybu OCR.');
     const base64 = jpegDataUrl.split(',')[1];
-    const prompt = `Jesteś ekspertem od polskich paragonów fiskalnych. Przeanalizuj zdjęcie (skan) paragonu.
-Zwróć:
-- store: krótka, potoczna nazwa sklepu (np. "Biedronka" zamiast "Jeronimo Martins Polska S.A.").
-- date: data zakupu w formacie YYYY-MM-DD (jeśli nieczytelna: ${today}).
-- nip: NIP sprzedawcy (same cyfry) lub pusty tekst.
-- total: kwota "SUMA PLN" z paragonu.
-- items: WSZYSTKIE pozycje. price = końcowa wartość pozycji w PLN PO odjęciu rabatów/opustów dotyczących tej pozycji (nie twórz osobnych pozycji dla rabatów). qty = ilość.
-  Nazwy pozycji popraw do czytelnej formy (rozwiń skróty, popraw wielkość liter), ale bez zmyślania.
-- category każdej pozycji i mainCategory całego paragonu WYŁĄCZNIE z listy: [${categories.join(', ')}].
-Suma price wszystkich pozycji powinna być równa total — sprawdź to.`;
+    model = model || 'gemini-flash-latest';
+    // Krótki prompt i krótkie klucze JSON = mniej tokenów wejściowych i wyjściowych
+    const prompt = `Polski paragon fiskalny. Zwróć JSON:
+s=krótka nazwa sklepu (np. Lidl, Biedronka – nie nazwa spółki); d=data RRRR-MM-DD (brak: ${today});
+t=kwota faktycznie zapłacona: „DO ZAPŁATY”, a gdy jej brak – „SUMA PLN”;
+i=WSZYSTKIE pozycje: n=czytelna nazwa (rozwiń skróty, bez zmyślania), p=wartość końcowa PO rabatach/opustach danej pozycji (rabatów nie wypisuj osobno), c=kategoria.
+Zwrot kaucji / opakowania zwrotne przyjęte (np. „Zwrot kaucji”) = osobna pozycja z UJEMNĄ ceną, c="${categories.includes('Inne') ? 'Inne' : categories[0]}". Kaucja doliczona za opakowania = pozycja dodatnia.
+Pomiń linie podsum, PTU, płatności i części niefiskalne. Suma p musi równać się t.`;
 
-    const payload = {
-      contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType: 'image/jpeg', data: base64 } }] }],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: 'OBJECT',
-          properties: {
-            store: { type: 'STRING' }, date: { type: 'STRING' }, nip: { type: 'STRING' },
-            total: { type: 'NUMBER' }, mainCategory: { type: 'STRING' },
+    const baseConfig = {
+      temperature: 0,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          s: { type: 'STRING' }, d: { type: 'STRING' }, t: { type: 'NUMBER' },
+          i: {
+            type: 'ARRAY',
             items: {
-              type: 'ARRAY',
-              items: {
-                type: 'OBJECT',
-                properties: { name: { type: 'STRING' }, qty: { type: 'NUMBER' }, price: { type: 'NUMBER' }, category: { type: 'STRING' } },
-                required: ['name', 'price', 'category'],
-              },
+              type: 'OBJECT',
+              properties: { n: { type: 'STRING' }, p: { type: 'NUMBER' }, c: { type: 'STRING', enum: categories } },
+              required: ['n', 'p', 'c'],
             },
           },
-          required: ['store', 'date', 'total', 'mainCategory', 'items'],
         },
+        required: ['s', 'd', 't', 'i'],
       },
     };
 
-    const res = await fetchRetry(`${BASE}/models/${encodeURIComponent(model || 'gemini-flash-latest')}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(payload),
-    });
+    let res, lastErr;
+    for (const thinking of thinkingVariants(model)) {
+      const generationConfig = thinking ? { ...baseConfig, thinkingConfig: thinking } : baseConfig;
+      try {
+        res = await fetchRetry(`${BASE}/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType: 'image/jpeg', data: base64 } }] }], generationConfig }),
+        });
+        break;
+      } catch (e) {
+        lastErr = e;
+        // model nie obsługuje tego ustawienia myślenia — próbujemy następnego wariantu
+        if (!/thinking|budget|level/i.test(e.message)) throw e;
+      }
+    }
+    if (!res) throw lastErr;
     const j = await res.json();
+    const u = j.usageMetadata || {};
+    const usage = { model, input: u.promptTokenCount || 0, output: u.candidatesTokenCount || 0, thoughts: u.thoughtsTokenCount || 0 };
     const parts = j?.candidates?.[0]?.content?.parts || [];
     const text = parts.map((p) => p.text || '').join('');
     if (!text) {
@@ -90,19 +109,33 @@ Suma price wszystkich pozycji powinna być równa total — sprawdź to.`;
     let parsed;
     try { parsed = JSON.parse(text); } catch { throw new Error('Gemini zwróciło niepoprawny JSON.'); }
     return {
-      store: String(parsed.store || '').trim(),
-      date: /^\d{4}-\d{2}-\d{2}$/.test(parsed.date || '') ? parsed.date : today,
-      nip: String(parsed.nip || '').replace(/\D/g, ''),
-      total: Math.round((Number(parsed.total) || 0) * 100) / 100,
-      mainCategory: parsed.mainCategory,
-      items: (parsed.items || []).map((it) => ({
-        name: String(it.name || 'Produkt').trim(),
-        qty: Number(it.qty) || undefined,
-        price: Math.round((Number(it.price) || 0) * 100) / 100,
-        category: it.category,
+      store: String(parsed.s || '').trim(),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(parsed.d || '') ? parsed.d : today,
+      total: Math.round((Number(parsed.t) || 0) * 100) / 100,
+      items: (parsed.i || []).map((it) => ({
+        name: String(it.n || 'Produkt').trim(),
+        price: Math.round((Number(it.p) || 0) * 100) / 100,
+        category: it.c,
       })),
+      usage,
     };
   }
 
-  window.AI = { analyzeReceipt, listModels };
+  // Cennik (USD za 1 mln tokenów, płatny poziom; ai.google.dev/pricing, XI 2026).
+  // Na darmowym poziomie klucza z AI Studio koszt wynosi 0 zł (do limitów dziennych).
+  function priceFor(model) {
+    const m = String(model || '').toLowerCase();
+    if (/pro/.test(m)) return [2.00, 12.00];
+    if (/gemini-3(\.\d)?-flash-lite|flash-lite-latest/.test(m)) return [0.25, 1.50];
+    if (/flash-lite/.test(m)) return [0.10, 0.40];          // 2.x Flash-Lite
+    if (/2\.5-flash/.test(m)) return [0.30, 2.50];
+    if (/2\.0-flash/.test(m)) return [0.10, 0.40];
+    return [0.50, 3.00];                                      // Gemini 3 Flash / flash-latest
+  }
+  function estimateUsd(u) {
+    const [pi, po] = priceFor(u.model);
+    return (u.input * pi + (u.output + u.thoughts) * po) / 1e6;
+  }
+
+  window.AI = { analyzeReceipt, listModels, estimateUsd };
 })();

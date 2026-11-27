@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.0.0';
+  const APP_VERSION = '2.1.0';
   const SETTINGS_KEY = 'paragony_settings_v2';
   const ME = 'me';
 
@@ -17,7 +17,7 @@
     people: [{ id: ME, name: 'Ja' }],
     learned: {}, storeDefaults: {}, settlements: [],
   };
-  const TITLES = { scan: 'Skanuj paragon', history: 'Historia', reports: 'Raporty', settings: 'Ustawienia' };
+  const TITLES = { scan: 'Paragony', history: 'Historia', reports: 'Raporty', settings: 'Ustawienia' };
   const MONTHS = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień'];
 
   const S = { settings: null, receipts: [], tab: 'scan', ed: null, bulk: new Set([ME]), syncing: false };
@@ -55,7 +55,7 @@
     $('cf-msg').textContent = message;
     const b = $('cf-ok');
     b.textContent = ok;
-    b.className = `py-2.5 rounded-2xl text-white font-semibold text-sm ${danger ? 'bg-ios-red' : 'bg-ios-blue'}`;
+    b.className = `py-3 text-[17px] font-semibold active:bg-slate-200/60 ${danger ? 'text-ios-red' : 'text-ios-blue'}`;
     confirmCb = onOk;
     b.onclick = () => { const cb = confirmCb; closeConfirm(); cb && cb(); };
     $('confirm-modal').classList.remove('hidden');
@@ -106,6 +106,12 @@
   function splitAmounts(price, shares) {
     const ids = Object.keys(shares || {}).filter((k) => shares[k] > 0);
     if (!ids.length) return { [ME]: r2(price) };
+    // kwoty ujemne (np. zwrot kaucji) dzielimy jak dodatnie i odwracamy znak
+    if (price < 0) {
+      const pos = splitAmounts(-price, shares);
+      Object.keys(pos).forEach((k) => { pos[k] = -pos[k]; });
+      return pos;
+    }
     const totalPct = ids.reduce((s, k) => s + shares[k], 0);
     const cents = Math.round(price * 100);
     const raw = ids.map((k) => ({ k, v: (cents * shares[k]) / totalPct }));
@@ -140,16 +146,88 @@
   }
 
   /* ---------------- Nawigacja ---------------- */
+  const TAB_ORDER = ['scan', 'history', 'reports', 'settings'];
   function tab(name) {
+    const prev = S.tab;
     S.tab = name;
-    ['scan', 'history', 'reports', 'settings'].forEach((t) => $(`tab-${t}`).classList.toggle('hidden', t !== name));
+    const dir = TAB_ORDER.indexOf(name) >= TAB_ORDER.indexOf(prev) ? 'from-right' : 'from-left';
+    TAB_ORDER.forEach((t) => {
+      const el = $(`tab-${t}`);
+      el.classList.toggle('hidden', t !== name);
+      el.classList.remove('from-right', 'from-left');
+    });
+    const cur = $(`tab-${name}`);
+    if (prev && prev !== name) { void cur.offsetWidth; cur.classList.add(dir); }
     document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+    $('nav-ind').style.transform = `translateX(calc(${TAB_ORDER.indexOf(name)} * (100% + 0.25rem)))`;
     $('header-title').textContent = TITLES[name];
-    if (name === 'history') { fillFilters(); renderHistory(); }
+    $('header-mini').textContent = TITLES[name];
+    if (name === 'history') { fillFilters(); renderHistory(true); }
     if (name === 'reports') { fillFilters(); renderReports(); }
     if (name === 'settings') renderSettings();
-    if (name === 'scan') renderMonthBanner();
+    if (name === 'scan') { renderMonthBanner(); renderHome(); }
     window.scrollTo({ top: 0 });
+  }
+
+  // liczby „dobiegające” do wartości (np. sumy w raportach)
+  function countUp(el, value) {
+    if (!el) return;
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const from = Number(el.dataset.v || 0);
+    el.dataset.v = value;
+    if (reduce || Math.abs(value - from) < 0.01) { el.textContent = pln(value); return; }
+    const t0 = performance.now(), dur = 550;
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = pln(from + (value - from) * e);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  function receiptRow(r, prefix = '') {
+    return `
+      <div onclick="App.openDetail('${r.id}')" class="row press">
+        <div class="w-10 h-12 rounded-lg overflow-hidden bg-slate-100 shrink-0">
+          ${r.thumb ? `<img src="${r.thumb}" alt="" class="w-full h-full object-cover object-top" loading="lazy" />` : ''}
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="text-[16px] font-medium truncate">${prefix}${esc(r.store)}</p>
+          <p class="text-[13px] text-slate-500 truncate">${esc(niceDate(r.date))} · ${esc(r.mainCategory)}</p>
+        </div>
+        <div class="text-right shrink-0">
+          <p class="text-[16px] font-semibold tabular-nums">${pln(r.total)}</p>
+          ${r.myCost !== r.total ? `<p class="text-[13px] text-ios-green tabular-nums">moje ${pln(r.myCost)}</p>` : ''}
+        </div>
+        <svg class="w-4 h-4 text-slate-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5"/></svg>
+      </div>`;
+  }
+
+  function niceDate(d) {
+    if (!d) return '';
+    const t = today();
+    const y = isoDate(new Date(Date.now() - 864e5));
+    if (d === t) return 'Dziś';
+    if (d === y) return 'Wczoraj';
+    const [yy, mm, dd] = d.split('-');
+    const m = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'][+mm - 1];
+    return `${+dd} ${m}${yy !== t.slice(0, 4) ? ' ' + yy : ''}`;
+  }
+
+  function renderHome() {
+    const m = today().slice(0, 7);
+    const list = S.receipts.filter((r) => (r.date || '').startsWith(m));
+    $('home-month').textContent = monthLabel(m);
+    countUp($('home-total'), r2(list.reduce((s, r) => s + r.total, 0)));
+    countUp($('home-my'), r2(list.reduce((s, r) => s + (r.myCost || 0), 0)));
+    const recent = S.receipts.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 3);
+    $('home-recent').innerHTML = recent.length ? `
+      <div class="flex items-baseline justify-between px-1 mb-1.5">
+        <h2 class="text-[20px] font-bold">Ostatnie</h2>
+        <button type="button" onclick="App.tab('history')" class="text-[15px] text-ios-blue">Wszystkie</button>
+      </div>
+      <div class="list">${recent.map(receiptRow).join('')}</div>` : '';
+    $('home-demo').classList.toggle('hidden', S.receipts.length > 0);
   }
 
   /* ---------------- Tryb rozpoznawania ---------------- */
@@ -157,11 +235,13 @@
     S.settings.mode = m; saveSettings(); renderMode();
   }
   function renderMode() {
+    const order = ['ai', 'ocr', 'manual'];
     document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === S.settings.mode));
+    $('seg-thumb').style.transform = `translateX(${order.indexOf(S.settings.mode) * 100}%)`;
     const hints = {
-      ai: S.settings.geminiApiKey ? 'Gemini odczyta pozycje, rabaty i kategorie (wymaga internetu).' : 'Brak klucza Gemini — wpisz go w Ustawieniach. Do tego czasu użyję OCR offline.',
-      ocr: 'Działa bez internetu i bez klucza. Pierwsze użycie pobiera silnik OCR (~3 MB). Mniej dokładne niż AI — sprawdź pozycje.',
-      manual: 'Sam wpiszesz pozycje. Skan paragonu i tak zostanie zapisany.',
+      ai: S.settings.geminiApiKey ? 'Najdokładniej odczyta pozycje, rabaty i kaucje.' : 'Dodaj klucz Gemini w Ustawieniach — do tego czasu czytam bez internetu.',
+      ocr: 'Działa bez internetu. Sprawdź pozycje po odczycie.',
+      manual: 'Zdjęcie zostanie zapisane, pozycje wpiszesz sam.',
     };
     $('mode-hint').textContent = hints[S.settings.mode];
   }
@@ -224,9 +304,12 @@
     if (mode === 'ai') {
       try {
         loading(true, 'Gemini czyta paragon…', 'Pozycje, rabaty, kategorie', 0.4);
-        const input = filterName === 'bw' ? Scanner.applyFilter(warped, 'gray') : filtered;
-        data = await AI.analyzeReceipt(Scanner.canvasToJpeg(input, 0.85), { apiKey: st.geminiApiKey, model: st.geminiModel, categories: st.categories, today: today() });
+        // do AI wysyłamy lekki skan w szarości (max 1100 px szer.) — mniej danych, szybsza odpowiedź
+        const gray = Scanner.applyFilter(warped, 'gray');
+        const input = Scanner.scaledCopy(gray, 1100 * Math.max(1, gray.height / gray.width)).canvas;
+        data = await AI.analyzeReceipt(Scanner.canvasToJpeg(input, 0.8), { apiKey: st.geminiApiKey, model: st.geminiModel, categories: st.categories, today: today() });
         data.source = 'ai';
+        recordUsage(data.usage);
       } catch (err) {
         toast(`AI: ${err.message} Próbuję OCR offline…`, 'warning', 5000);
         mode = 'ocr';
@@ -251,6 +334,18 @@
     return normalizeRecognized(data);
   }
 
+  // licznik zużycia Gemini (tokeny i szacowany koszt) per miesiąc
+  function recordUsage(u) {
+    if (!u) return;
+    const usd = AI.estimateUsd(u);
+    const m = today().slice(0, 7);
+    const all = S.settings.aiUsage || (S.settings.aiUsage = {});
+    const cur = all[m] || (all[m] = { calls: 0, input: 0, output: 0, thoughts: 0, usd: 0 });
+    cur.calls++; cur.input += u.input; cur.output += u.output; cur.thoughts += u.thoughts; cur.usd += usd;
+    saveSettings();
+    toast(`Gemini: ${u.input + u.output + u.thoughts} tokenów (~${(usd * 4).toFixed(3).replace('.', ',')} zł). W tym miesiącu: ${cur.calls} skanów, ~${(cur.usd * 4).toFixed(2).replace('.', ',')} zł`, 'info', 5000);
+  }
+
   function normalizeRecognized(d) {
     const cats = S.settings.categories;
     const store = (d.store || '').trim();
@@ -262,7 +357,7 @@
       let category = learned && cats.includes(learned) ? learned
         : cats.includes(it.category) ? it.category
         : Categorizer.categorizeItem(it.name, store, cats, null) || storeCat || (cats.includes('Inne') ? 'Inne' : cats[0]);
-      return { id: uid(), name: it.name, price: Math.max(0, r2(it.price)), category, shares: equalShares(defPeople) };
+      return { id: uid(), name: it.name, price: r2(it.price), category, shares: equalShares(defPeople) };
     });
     if (!items.length && d.total > 0) {
       items = [{ id: uid(), name: 'Zakupy', price: r2(d.total), category: storeCat || cats[0], shares: equalShares(defPeople) }];
@@ -390,7 +485,7 @@
   const findItem = (id) => S.ed.items.find((x) => x.id === id);
   function itSet(id, field, value) {
     const it = findItem(id); if (!it) return;
-    if (field === 'price') it.price = Math.max(0, parseNum(value));
+    if (field === 'price') it.price = parseNum(value); // ujemna = zwrot kaucji / korekta
     else it[field] = value;
     if (field === 'price') renderItems();
     renderSummary();
@@ -429,6 +524,7 @@
   function addDifference() {
     const diff = r2(S.ed.declaredTotal - itemsTotal(S.ed.items));
     if (diff > 0) addItem('Pozostałe / nierozpoznane', diff);
+    else if (diff < 0) addItem('Zwrot kaucji / korekta', diff);
   }
 
   function renderSummary() {
@@ -436,11 +532,11 @@
     const total = itemsTotal(S.ed.items);
     const am = receiptAmounts(S.ed.items);
     $('sum-total').textContent = pln(total);
-    const ids = people().map((p) => p.id).filter((id) => am[id] > 0 || id === ME);
+    const ids = people().map((p) => p.id).filter((id) => am[id] || id === ME);
     $('sum-people').innerHTML = ids.map((id) => `
-      <div class="${id === ME ? 'bg-emerald-500/20 border border-emerald-400/30' : 'bg-white/10'} rounded-2xl p-3">
-        <p class="text-[10px] font-medium uppercase ${id === ME ? 'text-emerald-200' : 'text-slate-300'} truncate">${id === ME ? 'Moje koszty' : esc(personName(id))}</p>
-        <p class="text-base font-extrabold tabular-nums ${id === ME ? 'text-emerald-300' : ''}">${pln(am[id] || 0)}</p>
+      <div class="flex items-baseline justify-between py-2">
+        <span class="text-[15px] ${id === ME ? 'text-ios-green font-medium' : 'text-slate-600'}">${id === ME ? 'Moja część' : esc(personName(id))}</span>
+        <span class="text-[15px] tabular-nums ${id === ME ? 'text-ios-green font-semibold' : ''}">${pln(am[id] || 0)}</span>
       </div>`).join('');
     $('sum-path').textContent = folderPath(S.ed.date, S.ed.mainCategory);
     // kontrola sumy
@@ -453,8 +549,9 @@
         : 'rounded-2xl px-4 py-3 bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2';
       chk.innerHTML = Math.abs(diff) < 0.01
         ? `✓ Suma pozycji zgadza się z paragonem (${pln(total)})`
-        : `<p><b>Suma pozycji ${pln(total)}</b> ≠ SUMA z paragonu <b>${pln(S.ed.declaredTotal)}</b> (różnica ${pln(diff)}).</p>
-           ${diff > 0 ? `<button type="button" onclick="App.addDifference()" class="chip-btn bg-white">Dodaj różnicę jako pozycję</button>` : '<p>Sprawdź ceny pozycji.</p>'}`;
+        : `<p><b>Suma pozycji ${pln(total)}</b> ≠ zapłacono wg paragonu <b>${pln(S.ed.declaredTotal)}</b> (różnica ${pln(diff)}).</p>
+           ${diff < 0 ? '<p>Na paragonie może być zwrot kaucji za butelki lub rabat, którego nie ma w pozycjach.</p>' : ''}
+           <button type="button" onclick="App.addDifference()" class="chip-btn bg-white">${diff > 0 ? 'Dodaj różnicę jako pozycję' : `Dodaj zwrot kaucji / korektę (${pln(diff)})`}</button>`;
     } else chk.classList.add('hidden');
   }
 
@@ -485,7 +582,7 @@
     e.store = $('ed-store').value.trim();
     e.date = $('ed-date').value || today();
     if (!e.store) { toast('Wpisz nazwę sklepu.', 'warning'); $('ed-store').focus(); return; }
-    const items = e.items.filter((it) => it.name.trim() || it.price > 0).map((it) => ({
+    const items = e.items.filter((it) => it.name.trim() || it.price !== 0).map((it) => ({
       id: it.id, name: (it.name || 'Pozycja').trim(), price: r2(it.price), category: it.category,
       shares: Object.fromEntries(Object.entries(it.shares || { [ME]: 100 }).filter(([, v]) => v > 0)),
     }));
@@ -585,10 +682,10 @@
   function updateSyncPill() {
     const dot = $('sync-dot'), text = $('sync-text');
     const unsent = S.receipts.filter((r) => r.sync?.status !== 'synced').length;
-    if (!syncConfigured()) { dot.className = 'w-2 h-2 rounded-full bg-amber-400'; text.textContent = 'Tryb lokalny'; return; }
+    if (!syncConfigured()) { dot.className = 'w-2 h-2 rounded-full bg-amber-400'; text.textContent = 'Na telefonie'; return; }
     if (S.syncing) { dot.className = 'w-2 h-2 rounded-full bg-ios-blue animate-pulse'; text.textContent = 'Wysyłanie…'; return; }
     if (unsent) { dot.className = 'w-2 h-2 rounded-full bg-amber-500'; text.textContent = `Do wysłania: ${unsent}`; return; }
-    dot.className = 'w-2 h-2 rounded-full bg-ios-green'; text.textContent = 'Google ✓';
+    dot.className = 'w-2 h-2 rounded-full bg-ios-green'; text.textContent = 'Zapisano';
   }
 
   function onSyncPill() {
@@ -677,72 +774,82 @@
     return '<span class="badge bg-amber-50 text-amber-700 border-amber-200/70"><i class="bg-amber-500"></i>Czeka na wysłanie</span>';
   }
 
-  function renderHistory() {
+  function renderHistory(animate) {
     const list = filtered();
     const sum = r2(list.reduce((s, r) => s + r.total, 0)), my = r2(list.reduce((s, r) => s + (r.myCost || 0), 0));
-    $('h-count').textContent = `${list.length} parag. · ${pln(sum)} · moje ${pln(my)}`;
+    $('h-count').textContent = list.length ? `${list.length} · ${pln(sum)} · moje ${pln(my)}` : '';
+    const el = $('h-list');
     if (!list.length) {
-      $('h-list').innerHTML = `<div class="card p-8 text-center space-y-2"><p class="text-sm font-bold">Brak paragonów</p><p class="text-xs text-slate-500">Zeskanuj pierwszy paragon w zakładce Skanuj.</p></div>`;
+      el.innerHTML = `<div class="empty"><svg class="w-12 h-12 text-slate-300 mx-auto" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg><p class="text-[17px] font-semibold mt-2">Brak paragonów</p><p class="text-[15px] text-slate-500">Zeskanowane paragony pojawią się tutaj.</p></div>`;
       return;
     }
-    $('h-list').innerHTML = list.map((r) => {
-      const others = Object.entries(r.amounts || {}).filter(([k, v]) => k !== ME && v > 0);
-      return `
-      <div onclick="App.openDetail('${r.id}')" class="card p-3 flex items-center gap-3 cursor-pointer active:scale-[0.99] transition">
-        <div class="w-12 h-16 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0">
-          ${r.thumb ? `<img src="${r.thumb}" alt="" class="w-full h-full object-cover object-top" loading="lazy" />` : '<div class="w-full h-full flex items-center justify-center text-[9px] text-slate-400 font-bold">BRAK</div>'}
+    const groups = [];
+    list.forEach((r) => {
+      const m = (r.date || '').slice(0, 7);
+      if (!groups.length || groups[groups.length - 1].m !== m) groups.push({ m, items: [] });
+      groups[groups.length - 1].items.push(r);
+    });
+    el.innerHTML = groups.map((g) => `
+      <div>
+        <div class="flex items-baseline justify-between px-1 mb-1.5">
+          <h2 class="section-title">${monthLabel(g.m)}</h2>
+          <span class="text-[13px] text-slate-500 tabular-nums">${pln(r2(g.items.reduce((s, r) => s + r.total, 0)))}</span>
         </div>
-        <div class="flex-1 min-w-0">
-          <div class="flex items-start justify-between gap-2">
-            <h3 class="text-sm font-bold truncate">${esc(r.store)}</h3>
-            <span class="text-sm font-extrabold tabular-nums shrink-0">${pln(r.total)}</span>
-          </div>
-          <div class="flex items-center justify-between gap-2 mt-0.5">
-            <span class="text-[11px] text-slate-500 truncate">${esc(r.date)} · ${esc(r.mainCategory)}</span>
-            <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg tabular-nums shrink-0">Moje ${pln(r.myCost)}</span>
-          </div>
-          <div class="flex items-center justify-between gap-2 mt-1.5">
-            ${syncBadge(r)}
-            ${others.length ? `<span class="text-[10px] text-slate-500 truncate">${others.map(([k, v]) => `${esc(personName(k))} ${num2(v)}`).join(' · ')}</span>` : ''}
-          </div>
-        </div>
-      </div>`;
-    }).join('');
+        <div class="list">${g.items.map((r) => receiptRow(r, syncDot(r))).join('')}</div>
+      </div>`).join('');
+    if (animate) { el.classList.remove('stagger'); void el.offsetWidth; el.classList.add('stagger'); }
+  }
+
+  function syncDot(r) {
+    if (!syncConfigured()) return '';
+    const s = r.sync?.status;
+    const c = s === 'synced' ? 'bg-ios-green' : s === 'error' ? 'bg-ios-red' : 'bg-amber-400';
+    const t = s === 'synced' ? 'Na Dysku Google' : s === 'error' ? 'Błąd wysyłki' : 'Czeka na wysłanie';
+    return `<span class="inline-block w-2 h-2 rounded-full ${c} mr-1.5 align-middle" title="${t}"></span>`;
   }
 
   async function openDetail(id) {
     const r = S.receipts.find((x) => x.id === id); if (!r) return;
     const img = r.hasImage ? await DB.get('images', id) : null;
     $('d-title').textContent = r.store;
-    $('d-meta').textContent = `${r.date} · ${r.mainCategory} · zapłacił(a): ${personName(r.payerId)}`;
-    const amountsHtml = Object.entries(r.amounts || {}).filter(([, v]) => v > 0).map(([k, v]) => `
-      <div class="flex justify-between text-xs"><span class="${k === ME ? 'font-bold text-emerald-700' : 'text-slate-600'}">${esc(personName(k))}</span><span class="font-bold tabular-nums">${pln(v)}</span></div>`).join('');
+    $('d-meta').textContent = `${niceDate(r.date)} · ${r.mainCategory}`;
+    const parts = Object.entries(r.amounts || {}).filter(([, v]) => v);
+    const syncTxt = r.sync?.status === 'synced' ? `Na Dysku${r.sync.fileUrl ? ` · <a class="text-ios-blue" href="${esc(r.sync.fileUrl)}" target="_blank" rel="noopener">otwórz</a>` : ''}`
+      : r.sync?.status === 'error' ? `<span class="text-ios-red">Błąd: ${esc(r.sync.error)}</span>` : syncConfigured() ? 'Czeka na wysłanie' : '';
     $('d-body').innerHTML = `
-      ${img && img.scan ? `<button type="button" onclick="App.zoomReceipt('${id}')" class="block w-full card overflow-hidden"><img src="${img.scan}" alt="" class="w-full max-h-72 object-cover object-top" /></button>` : ''}
-      <div class="card p-4 space-y-2">
-        <div class="flex justify-between items-baseline"><span class="text-xs font-semibold text-slate-500">Suma</span><span class="text-lg font-extrabold tabular-nums">${pln(r.total)}</span></div>
-        ${amountsHtml}
-        ${r.note ? `<p class="text-xs text-slate-600 pt-1 border-t border-slate-100">📝 ${esc(r.note)}</p>` : ''}
-        ${r.sync?.status === 'synced' ? `<p class="text-[11px] text-slate-500 pt-1 border-t border-slate-100 truncate">📁 ${esc(r.sync.folderPath || '')} ${r.sync.fileUrl ? `· <a class="text-ios-blue font-semibold" href="${esc(r.sync.fileUrl)}" target="_blank" rel="noopener">Otwórz na Dysku ↗</a>` : ''}</p>` : ''}
-        ${r.sync?.status === 'error' ? `<p class="text-[11px] text-red-600 pt-1 border-t border-slate-100">Błąd wysyłki: ${esc(r.sync.error)}</p>` : ''}
+      ${img && img.scan ? `<button type="button" onclick="App.zoomReceipt('${id}')" class="block w-full rounded-2xl overflow-hidden bg-white press"><img src="${img.scan}" alt="" class="w-full max-h-64 object-cover object-top" /></button>` : ''}
+      <div class="list">
+        <div class="row"><span class="flex-1 text-[16px]">Razem</span><span class="text-[17px] font-semibold tabular-nums">${pln(r.total)}</span></div>
+        ${parts.map(([k, v]) => `<div class="row"><span class="flex-1 text-[16px] ${k === ME ? 'text-ios-green font-medium' : ''}">${k === ME ? 'Moja część' : esc(personName(k))}</span><span class="text-[16px] tabular-nums">${pln(v)}</span></div>`).join('')}
+        <div class="row"><span class="flex-1 text-[16px]">Zapłacił(a)</span><span class="text-[16px] text-slate-500">${esc(personName(r.payerId))}</span></div>
+        ${r.note ? `<div class="row"><span class="flex-1 text-[16px]">Notatka</span><span class="text-[15px] text-slate-500 truncate max-w-[60%]">${esc(r.note)}</span></div>` : ''}
+        ${syncTxt ? `<div class="row"><span class="flex-1 text-[16px]">Dysk Google</span><span class="text-[15px] text-slate-500 text-right">${syncTxt}</span></div>` : ''}
       </div>
-      <div class="card p-4"><p class="text-xs font-bold mb-1">Pozycje (${r.items.length})</p>
-        <div class="divide-y divide-slate-100">
+      <div>
+        <h3 class="section-title px-1 mb-1.5">Pozycje · ${r.items.length}</h3>
+        <div class="list">
           ${r.items.map((it) => {
             const a = splitAmounts(it.price, it.shares);
-            return `<div class="py-2 flex justify-between gap-3"><div class="min-w-0"><p class="text-xs font-semibold truncate">${esc(it.name)}</p>
-              <p class="text-[11px] text-slate-400 truncate">${esc(it.category)} · ${Object.entries(a).map(([k, v]) => `${esc(personName(k))} ${num2(v)}`).join(', ')}</p></div>
-              <p class="text-xs font-bold tabular-nums shrink-0">${pln(it.price)}</p></div>`;
+            const split = Object.keys(a).length > 1 || !a[ME] ? Object.entries(a).map(([k, v]) => `${esc(personName(k))} ${num2(v)}`).join(', ') : '';
+            return `<div class="row"><div class="flex-1 min-w-0"><p class="text-[15px] truncate">${esc(it.name)}</p>
+              <p class="text-[13px] text-slate-500 truncate">${esc(it.category)}${split ? ' · ' + split : ''}</p></div>
+              <p class="text-[15px] tabular-nums shrink-0 ${it.price < 0 ? 'text-ios-green' : ''}">${pln(it.price)}</p></div>`;
           }).join('')}
-        </div></div>`;
+        </div>
+      </div>`;
     $('d-footer').innerHTML = `
-      <button type="button" onclick="App.editReceipt('${id}')" class="btn-soft py-3 text-xs">Edytuj</button>
-      ${img && img.scan ? `<button type="button" onclick="App.shareScan('${id}')" class="btn-soft py-3 text-xs">Udostępnij skan</button>` : '<span></span>'}
-      ${syncConfigured() ? `<button type="button" onclick="App.resync('${id}')" class="btn-soft py-3 text-xs">${r.sync?.status === 'synced' ? 'Wyślij ponownie' : 'Wyślij na Dysk'}</button>` : ''}
-      <button type="button" onclick="App.deleteReceipt('${id}')" class="py-3 rounded-2xl bg-red-50 text-ios-red font-semibold text-xs ${syncConfigured() ? '' : 'col-span-2'}">Usuń</button>`;
+      <button type="button" onclick="App.editReceipt('${id}')" class="btn-soft py-3">Edytuj</button>
+      ${img && img.scan ? `<button type="button" onclick="App.shareScan('${id}')" class="btn-soft py-3">Udostępnij</button>` : '<span></span>'}
+      ${syncConfigured() ? `<button type="button" onclick="App.resync('${id}')" class="btn-soft py-3">${r.sync?.status === 'synced' ? 'Wyślij ponownie' : 'Wyślij na Dysk'}</button>` : ''}
+      <button type="button" onclick="App.deleteReceipt('${id}')" class="btn-soft py-3 text-ios-red ${syncConfigured() ? '' : 'col-span-2'}">Usuń</button>`;
     $('detail-modal').classList.remove('hidden');
   }
-  function closeDetail() { $('detail-modal').classList.add('hidden'); }
+  function closeDetail() {
+    const m = $('detail-modal');
+    if (m.classList.contains('hidden')) return;
+    m.classList.add('closing');
+    setTimeout(() => { m.classList.add('hidden'); m.classList.remove('closing'); }, 220);
+  }
 
   async function zoomReceipt(id) { const img = await DB.get('images', id); if (img) openZoom(img.scan); }
   function openZoom(src) { $('zoom-img').src = src; $('zoom-modal').classList.remove('hidden'); }
@@ -824,9 +931,9 @@
     const list = S.receipts.filter((r) => m === 'ALL' || (r.date || '').startsWith(m));
     const total = r2(list.reduce((s, r) => s + r.total, 0));
     const my = r2(list.reduce((s, r) => s + (r.myCost || 0), 0));
-    $('k-total').textContent = pln(total);
+    countUp($('k-total'), total);
     $('k-count').textContent = `${list.length} paragonów`;
-    $('k-my').textContent = pln(my);
+    countUp($('k-my'), my);
     $('k-my-pct').textContent = total ? `${Math.round((my / total) * 100)}% całości` : '—';
 
     const bal = balances();
@@ -973,6 +1080,10 @@
     if (navigator.storage && navigator.storage.estimate) {
       navigator.storage.estimate().then((e) => { $('s-storage').textContent = `${S.receipts.length} paragonów · zajęte ok. ${(e.usage / 1048576).toFixed(1)} MB`; });
     }
+    const u = (st.aiUsage || {})[today().slice(0, 7)];
+    $('mode-usage').textContent = u
+      ? `W tym miesiącu: ${u.calls} skanów przez Gemini · ${(u.input + u.output + u.thoughts).toLocaleString('pl-PL')} tokenów · ok. ${(u.usd * 4).toFixed(2).replace('.', ',')} zł (na darmowym kluczu 0 zł)`
+      : 'Licznik zużycia Gemini pojawi się po pierwszym skanie.';
   }
 
   function saveSettingsFromUI() {
@@ -1101,6 +1212,9 @@
     tab('scan');
     updateSyncPill();
     registerSW();
+    // nagłówek jak w iOS: duży tytuł chowa się przy przewijaniu, pojawia się mały
+    const onScroll = () => $('app-header').classList.toggle('scrolled', window.scrollY > 36);
+    window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
     window.addEventListener('online', () => processQueue({ silent: true }));
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') processQueue({ silent: true }); });
     setTimeout(() => processQueue({ silent: true }), 1500);

@@ -63,7 +63,7 @@
   const reQtyLine = new RegExp('^(.*?)\\s*(\\d+(?:[,.]\\d{1,3})?)\\s*(?:szt\\.?|kg|op\\.?|l)?\\s*[x×*]\\s*' + PRICE + '\\s*=?\\s*' + PRICE + '\\s*[A-GŻ]?\\s*$', 'i');
   const reNoise = /(\bnip\b|\bul\.|\bal\.|\btel\b|\bkasa\b|\bkasjer|\bnr\s*(sys|par|wydr)|godz|\bwww\.|e-?mail|niefiskalny|paragon fiskalny|#\d|\bbon\b|sprzedawca|kod pocztowy)/i;
   const reDiscount = /(rabat|opust|upust|obni[żz]ka|promocja|zni[żz]ka|kupon)/i;
-  const reEnd = /(sprzeda[żz]\s*opodat|suma\s*ptu|ptu\s*[a-g]\b|^\s*suma\b|\bsuma\s*pln|razem\b|do\s*zap[łl]aty|got[óo]wka|karta\b|reszta)/i;
+  const reEnd = /(podsuma|sprzeda[żz]\s*opodat|suma\s*ptu|ptu\s*[a-g]\b|^\s*suma\b|\bsuma\s*pln|razem\b|do\s*zap[łl]aty|got[óo]wka|karta\b|reszta)/i;
   const reTotal = /(?:suma\s*(?:pln)?|do\s*zap[łl]aty|razem)\s*[:]?\s*(?:pln)?\s*(\d{1,5}[,.]\s?\d{2})/i;
 
   function toNum(s) {
@@ -79,6 +79,7 @@
       .replace(/\s+\d+(?:[,.]\d+)?\s*(?:szt\.?|kg)?\s*[x×*]\s*$/i, '')
       .replace(/^[^A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż0-9]+/, '')
       .replace(/[\s.*:=-]+$/, '')
+      .replace(/\s+[A-GX|]\s*[|-]?$/, '') // litera stawki PTU na końcu nazwy (np. „Banany luz F”)
       .trim();
   }
 
@@ -101,7 +102,7 @@
     const date = parseDate(raw);
 
     // Sklep: rozpoznana sieć lub pierwsza sensowna linia nagłówka
-    let store = window.Categorizer.guessChain(raw.slice(0, 600));
+    let store = window.Categorizer.guessChain(raw.slice(0, 600)) || window.Categorizer.guessChain(raw);
     if (!store) {
       const headerEnd = lines.findIndex((l) => /nip|paragon/i.test(l));
       const header = lines.slice(0, headerEnd > 0 ? Math.min(headerEnd, 6) : 4);
@@ -120,6 +121,14 @@
       const m = l.match(reTotal);
       if (m) { total = toNum(m[1]); break; }
     }
+    // „DO ZAPŁATY” (po zwrocie kaucji) ma pierwszeństwo przed „SUMA PLN”
+    const payM = raw.match(/do\s*zap[łl]aty[\s:|.]*(\d{1,5}[,.]\s?\d{2})/i);
+    let paid = payM ? toNum(payM[1]) : 0;
+    if (paid && total && paid > total) paid = 0; // błędny odczyt
+    const depositM = raw.match(/zwrot\s*kaucj[^\n]*?(-\s?\d{1,5}[,.]\d{2})/i) || raw.match(/opakowania\s*zwrotne\s*suma[^\n]*?(-\s?\d{1,5}[,.]\d{2})/i);
+    let deposit = depositM ? toNum(depositM[1]) : 0;
+    // linia kaucji bywa nieczytelna — wtedy zwrot = DO ZAPŁATY − SUMA PLN
+    if (!deposit && paid && total && paid < total && /kaucj|zwrotne|opakowan/i.test(raw)) deposit = Math.round((paid - total) * 100) / 100;
 
     const items = [];
     let pendingName = '';
@@ -164,8 +173,9 @@
       pendingName = letters(line) >= 3 ? cleanName(line) : '';
     }
 
+    if (deposit < 0) items.push({ name: 'Zwrot kaucji', price: deposit });
     const sum = Math.round(items.reduce((s, it) => s + it.price, 0) * 100) / 100;
-    return { store, date, nip, total: total || sum, items, rawText: raw };
+    return { store, date, nip, total: paid || total || sum, items, rawText: raw };
   }
 
   window.OCR = { recognize, parseReceiptText, loadLib };

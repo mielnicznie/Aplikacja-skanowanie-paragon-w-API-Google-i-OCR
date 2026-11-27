@@ -4,28 +4,101 @@
 
 @layer base {
   html { -webkit-text-size-adjust: 100%; }
-  body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+  body {
+    -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    letter-spacing: -0.01em;
+  }
   /* iOS powiększa pola z czcionką < 16px — wymuszamy 16px na telefonach */
   @media (max-width: 640px) { input, select, textarea { font-size: 16px !important; } }
 }
 
 @layer components {
-  .card { @apply bg-white rounded-3xl shadow-sm border border-slate-200/70; }
-  .label { @apply block text-[11px] font-semibold text-slate-500 uppercase tracking-wide mb-1; }
-  .input { @apply w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-ios-blue/30 focus:border-ios-blue; }
-  .btn-primary { @apply rounded-2xl bg-ios-blue text-white font-semibold shadow-md shadow-blue-500/25 flex items-center justify-center gap-2.5 active:scale-[0.98] transition; }
-  .btn-soft { @apply rounded-2xl bg-slate-100 text-slate-800 font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition; }
-  .chip-btn { @apply inline-flex items-center px-3 py-1.5 rounded-xl bg-blue-50 text-ios-blue font-semibold text-xs active:scale-95 transition; }
-  .nav-btn { @apply flex flex-col items-center justify-center py-1.5 rounded-2xl text-ios-gray min-h-[48px] text-[10px] font-semibold gap-0.5; }
+  /* --- podstawowe klocki (styl iOS: płaskie karty na szarym tle) --- */
+  .card { @apply bg-white rounded-2xl; }
+  .label { @apply block text-[13px] text-slate-500 mb-1 px-0.5; }
+  .input { @apply w-full px-3 py-2.5 rounded-xl bg-[#F2F2F7] border border-transparent text-[15px] text-slate-900 transition focus:outline-none focus:bg-white focus:border-ios-blue/60 focus:ring-4 focus:ring-ios-blue/10; }
+  .btn-primary { @apply rounded-[14px] bg-ios-blue text-white font-semibold flex items-center justify-center gap-2.5 transition active:opacity-80 active:scale-[0.98]; }
+  .btn-soft { @apply rounded-[14px] bg-[#E9E9EE] text-ios-blue font-medium text-[15px] flex items-center justify-center gap-2 transition active:opacity-70 active:scale-[0.98]; }
+  .chip-btn { @apply inline-flex items-center px-3 py-1.5 rounded-full bg-[#E9E9EE] text-ios-blue font-medium text-[13px] transition active:opacity-70; }
+  .press { @apply transition active:scale-[0.98] active:opacity-80; }
+  .section-title { @apply text-[13px] uppercase tracking-wide text-slate-500; }
+  .kpi-label { @apply text-[13px] text-slate-500; }
+  .kpi { @apply text-[24px] font-bold text-slate-900 mt-0.5 tabular-nums tracking-tight; }
+  .empty { @apply text-center py-14 px-6; }
+
+  /* lista w stylu iOS (wiersze z separatorami) */
+  .list { @apply bg-white rounded-2xl overflow-hidden; }
+  .row { @apply flex items-center gap-3 px-4 py-2.5 min-h-[48px] cursor-pointer relative; }
+  .list > .row + .row::before { content: ''; @apply absolute top-0 right-0 left-4 border-t border-slate-200/80; }
+
+  /* nagłówek: duży tytuł + mały tytuł po przewinięciu */
+  .app-header { @apply bg-ios-bg/0 transition-colors duration-300; }
+  .app-header.scrolled { @apply bg-ios-bg/85 backdrop-blur-xl shadow-[0_0.5px_0_rgba(0,0,0,0.15)]; }
+  .header-mini { @apply opacity-0 translate-y-1 transition duration-200; }
+  .app-header.scrolled .header-mini { @apply opacity-100 translate-y-0; }
+  .large-title { @apply text-[34px] font-bold tracking-tight leading-tight; }
+  .sync-pill { @apply inline-flex items-center gap-1.5 text-[13px] text-slate-500 active:opacity-60; }
+
+  /* przycisk aparatu */
+  .camera-btn { @apply w-full rounded-2xl bg-ios-blue text-white py-7 flex flex-col items-center gap-3; }
+  .camera-ring { @apply w-16 h-16 rounded-full bg-white/15 flex items-center justify-center; animation: breathe 3.2s ease-in-out infinite; }
+  .tile { @apply bg-white rounded-2xl py-4 flex flex-col items-center gap-1.5 text-[15px] font-medium; }
+
+  /* przełącznik segmentowy z przesuwanym tłem */
+  .segmented { @apply relative grid grid-cols-3 bg-[#E3E3E8] p-0.5 rounded-[10px] text-[13px] font-medium; }
+  .seg-thumb { @apply absolute top-0.5 bottom-0.5 left-0.5 rounded-[8px] bg-white shadow-sm; width: calc((100% - 4px) / 3); transition: transform .32s cubic-bezier(.3,.7,.2,1); }
+  .mode-btn { @apply relative z-10 py-1.5 text-slate-600 transition-colors; }
+  .mode-btn.active { @apply text-slate-900 font-semibold; }
+
+  /* pasek kart u dołu */
+  .tabbar { @apply bg-white/85 backdrop-blur-xl shadow-[0_-0.5px_0_rgba(0,0,0,0.15)]; }
+  .nav-btn { @apply relative z-10 flex flex-col items-center justify-center py-1.5 rounded-2xl text-ios-gray min-h-[50px] text-[10px] font-medium gap-0.5 transition-colors duration-200; }
+  .nav-btn svg { transition: transform .35s cubic-bezier(.3,1.6,.5,1); }
   .nav-btn.active { @apply text-ios-blue; }
-  .mode-btn { @apply text-slate-500 transition; }
-  .mode-btn.active { @apply bg-white text-slate-900 shadow-sm; }
-  .kpi-label { @apply text-[11px] font-semibold uppercase tracking-wide text-slate-400; }
-  .kpi { @apply text-xl font-extrabold text-slate-900 mt-1 tabular-nums; }
-  .person-chip { @apply px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-200 bg-white text-slate-600 active:scale-95 transition; }
-  .person-chip.sm { @apply px-2.5 py-1 text-[11px]; }
-  .person-chip.on { @apply bg-emerald-600 border-emerald-600 text-white; }
-  .badge { @apply inline-flex items-center gap-1 text-[10px] font-semibold border px-2 py-0.5 rounded-full shrink-0; }
+  .nav-btn.active svg { transform: translateY(-1px) scale(1.12); }
+  .nav-ind { @apply absolute top-0 bottom-0 left-0 rounded-2xl bg-ios-blue/10; width: calc((100% - 0.75rem) / 4); transition: transform .38s cubic-bezier(.3,.7,.2,1); }
+
+  .person-chip { @apply px-3 py-1.5 rounded-full text-[13px] font-medium bg-[#E9E9EE] text-slate-700 transition active:scale-95; }
+  .person-chip.sm { @apply px-2.5 py-1 text-[12px]; }
+  .person-chip.on { @apply bg-ios-blue text-white; }
+  .badge { @apply inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0; }
   .badge i { @apply w-1.5 h-1.5 rounded-full inline-block; }
-  .sc-btn { @apply py-2.5 rounded-xl bg-white/10 text-white active:scale-95 transition; }
+  .sc-btn { @apply py-2.5 rounded-xl bg-white/10 text-white transition active:scale-95; }
+}
+
+/* ===================== ANIMACJE ===================== */
+@keyframes slideFromRight { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes slideFromLeft  { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+@keyframes riseIn  { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes fadeIn  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sheetUp   { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes sheetDown { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes pop { from { opacity: 0; transform: scale(1.12); } to { opacity: 1; transform: none; } }
+@keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+
+/* przejście między kartami — kierunek zależy od tego, w którą stronę idziesz */
+section.from-right { animation: slideFromRight .34s cubic-bezier(.25,.8,.25,1) both; }
+section.from-left  { animation: slideFromLeft  .34s cubic-bezier(.25,.8,.25,1) both; }
+
+/* elementy listy wjeżdżają po kolei */
+.stagger > * { animation: riseIn .42s cubic-bezier(.25,.8,.25,1) both; }
+.stagger > *:nth-child(2) { animation-delay: .04s; }
+.stagger > *:nth-child(3) { animation-delay: .08s; }
+.stagger > *:nth-child(4) { animation-delay: .12s; }
+.stagger > *:nth-child(5) { animation-delay: .16s; }
+.stagger > *:nth-child(6) { animation-delay: .2s; }
+.stagger > *:nth-child(n+7) { animation-delay: .24s; }
+
+#editor:not(.hidden), #scan-loading:not(.hidden), #month-pdf-banner:not(.hidden) { animation: riseIn .36s cubic-bezier(.25,.8,.25,1) both; }
+.anim-fade:not(.hidden) { animation: fadeIn .22s ease-out both; }
+.anim-fade:not(.hidden) .sheet { animation: sheetUp .38s cubic-bezier(.2,.9,.25,1) both; }
+.anim-fade:not(.hidden) .alert-box { animation: pop .26s cubic-bezier(.2,.9,.25,1.1) both; }
+#detail-modal.closing { animation: fadeOut .22s ease-in both; }
+#detail-modal.closing .sheet { animation: sheetDown .22s ease-in both; }
+#sc-result:not(.hidden) { animation: fadeIn .3s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
 }
