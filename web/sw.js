@@ -1,6 +1,6 @@
 /* Service worker: aplikacja działa offline i ładuje się błyskawicznie.
  * Wersję (BUILD) podbija automatycznie skrypt `npm run build`. */
-const BUILD = 'f294772a0a';
+const BUILD = '1ba28cabba';
 const CACHE = 'paragony-' + BUILD;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',

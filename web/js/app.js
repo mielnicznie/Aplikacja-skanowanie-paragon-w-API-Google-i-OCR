@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.1.0';
+  const APP_VERSION = '2.1.1';
   const SETTINGS_KEY = 'paragony_settings_v2';
   const ME = 'me';
 
@@ -469,10 +469,18 @@
           <select onchange="App.itSet('${it.id}','category',this.value)" class="input py-1.5 text-xs">${catOptions(it.category)}</select>
         </div>
         ${multi ? `
+        ${people().length === 2 ? `
+        <div class="split-seg">
+          ${people().map((p) => `<button type="button" onclick="App.itOnly('${it.id}','${p.id}')" class="${!it.custom && ids.length === 1 && ids[0] === p.id ? 'on' : ''}">${esc(p.name)}</button>`).join('')}
+          <button type="button" onclick="App.itAll('${it.id}')" class="${!it.custom && ids.length === 2 ? 'on' : ''}">Po równo</button>
+          <button type="button" onclick="App.itCustom('${it.id}')" class="${it.custom ? 'on' : ''}">%</button>
+        </div>` : `
         <div class="flex flex-wrap items-center gap-1.5 pt-1">
-          ${people().map((p) => `<button type="button" onclick="App.itToggle('${it.id}','${p.id}')" class="person-chip sm ${ids.includes(p.id) ? 'on' : ''}">${esc(p.name)}${ids.includes(p.id) && ids.length > 1 ? ` · ${num2(amounts[p.id] || 0)}` : ''}</button>`).join('')}
-          ${ids.length > 1 ? `<button type="button" onclick="App.itCustom('${it.id}')" class="text-[11px] font-semibold text-ios-blue px-1">${it.custom ? 'po równo' : 'własny %'}</button>` : ''}
-        </div>
+          ${people().map((p) => `<button type="button" onclick="App.itToggle('${it.id}','${p.id}')" class="person-chip sm ${ids.includes(p.id) ? 'on' : ''}">${esc(p.name)}</button>`).join('')}
+          <button type="button" onclick="App.itAll('${it.id}')" class="text-[12px] font-medium text-ios-blue px-1">wszyscy</button>
+          <button type="button" onclick="App.itCustom('${it.id}')" class="text-[12px] font-medium text-ios-blue px-1">${it.custom ? 'po równo' : 'własny %'}</button>
+        </div>`}
+        ${ids.length > 1 && !it.custom ? `<p class="text-[12px] text-slate-500 px-0.5">${ids.map((pid) => `${esc(personName(pid))} ${num2(amounts[pid] || 0)} zł`).join(' · ')}</p>` : ''}
         ${it.custom && ids.length > 1 ? `
         <div class="grid grid-cols-2 gap-1.5">
           ${ids.map((pid) => `<label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600"><span class="truncate flex-1">${esc(personName(pid))}</span>
@@ -498,9 +506,22 @@
     it.shares = equalShares(next); it.custom = false;
     renderItems(); renderSummary();
   }
+  // szybkie wybory: cała pozycja na jedną osobę / po równo na wszystkich
+  function itOnly(id, pid) {
+    const it = findItem(id); if (!it) return;
+    it.shares = { [pid]: 100 }; it.custom = false;
+    renderItems(); renderSummary();
+  }
+  function itAll(id) {
+    const it = findItem(id); if (!it) return;
+    it.shares = equalShares(people().map((p) => p.id)); it.custom = false;
+    renderItems(); renderSummary();
+  }
   function itCustom(id) {
     const it = findItem(id); if (!it) return;
     it.custom = !it.custom;
+    // własny % ma sens dla kilku osób — jeśli wybrana jest jedna, dołączamy wszystkich
+    if (it.custom && sharedIds(it).length < 2) it.shares = equalShares(people().map((p) => p.id));
     if (!it.custom) it.shares = equalShares(sharedIds(it));
     renderItems(); renderSummary();
   }
@@ -1222,7 +1243,7 @@
 
   window.App = {
     init, tab, toast, setMode, onFile, loadDemo, manualWithoutPhoto, discardEditor, edMeta,
-    bulkToggle, applyBulk, itSet, itToggle, itCustom, itPct, itDel, addItem, addDifference,
+    bulkToggle, applyBulk, itSet, itToggle, itOnly, itAll, itCustom, itPct, itDel, addItem, addDifference,
     zoomEditorImage, recrop, reread, saveReceipt,
     onSyncPill, testSync, syncNow, restoreFromGoogle,
     renderHistory, openDetail, closeDetail, zoomReceipt, closeZoom, shareScan, editReceipt, resync, deleteReceipt, exportCsv,

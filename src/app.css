@@ -62,6 +62,10 @@
   .person-chip { @apply px-3 py-1.5 rounded-full text-[13px] font-medium bg-[#E9E9EE] text-slate-700 transition active:scale-95; }
   .person-chip.sm { @apply px-2.5 py-1 text-[12px]; }
   .person-chip.on { @apply bg-ios-blue text-white; }
+  /* podział pozycji przy dwóch osobach: jeden rząd jak przełącznik iOS */
+  .split-seg { @apply grid grid-cols-[1fr_1fr_1fr_auto] gap-0.5 bg-[#E3E3E8] p-0.5 rounded-[10px] text-[13px] font-medium; }
+  .split-seg button { @apply py-1.5 px-2 rounded-[8px] text-slate-600 truncate transition active:scale-95; }
+  .split-seg button.on { @apply bg-white text-slate-900 font-semibold shadow-sm; }
   .badge { @apply inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0; }
   .badge i { @apply w-1.5 h-1.5 rounded-full inline-block; }
   .sc-btn { @apply py-2.5 rounded-xl bg-white/10 text-white transition active:scale-95; }
